@@ -1,0 +1,66 @@
+name: Build APK
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Generate Android project
+        run: |
+          cp -r lib /tmp/lib_bak
+          cp pubspec.yaml /tmp/pubspec_bak
+          flutter create . --platforms=android --org com.naseer.dailydiary --project-name daily_diary
+          rm -rf lib
+          cp -r /tmp/lib_bak lib
+          cp /tmp/pubspec_bak pubspec.yaml
+          rm -f test/widget_test.dart
+
+      - name: Configure Android (name, permissions, minSdk 24)
+        run: |
+          python3 - <<'PY'
+          import re, glob
+          p = 'android/app/src/main/AndroidManifest.xml'
+          s = open(p).read()
+          names = ['RECORD_AUDIO', 'CAMERA', 'POST_NOTIFICATIONS', 'USE_BIOMETRIC']
+          perms = ''.join('    <uses-permission android:name="android.permission.%s"/>\n' % n for n in names)
+          s = re.sub(r'(<manifest[^>]*>)', lambda m: m.group(1) + '\n' + perms, s, count=1)
+          s = re.sub(r'android:label="[^"]*"', 'android:label="Daily Diary"', s, count=1)
+          open(p, 'w').write(s)
+          for g in glob.glob('android/app/build.gradle*'):
+              t = open(g).read().replace('flutter.minSdkVersion', '24')
+              open(g, 'w').write(t)
+          PY
+
+      - run: flutter pub get
+      - run: flutter analyze --no-fatal-infos
+      - run: flutter build apk --release
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: daily-diary-apk
+          path: build/app/outputs/flutter-apk/app-release.apk
+
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: build-${{ github.run_number }}
+          name: Daily Diary build ${{ github.run_number }}
+          files: build/app/outputs/flutter-apk/app-release.apk
