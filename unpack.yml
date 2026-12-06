@@ -1,0 +1,31 @@
+name: Unpack project
+
+on:
+  push:
+    paths: ['project.zip']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: write
+
+jobs:
+  unpack:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Unpack and commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ ! -f project.zip ]; then echo "No project.zip found"; exit 0; fi
+          unzip -o project.zip
+          rm project.zip
+          MSG="Add project files"
+          if [ -f COMMIT_MSG.txt ]; then MSG="$(cat COMMIT_MSG.txt)"; rm COMMIT_MSG.txt; fi
+          git config user.name "github-actions"
+          git config user.email "actions@github.com"
+          git add -A
+          git commit -m "$MSG" || exit 0
+          git push
+          gh workflow run build-apk.yml || true
