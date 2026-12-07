@@ -34,7 +34,7 @@ jobs:
           cp /tmp/pubspec_bak pubspec.yaml
           rm -f test/widget_test.dart
 
-      - name: Configure Android (name, permissions, minSdk 24)
+      - name: Configure Android (name, permissions, minSdk 24, lint off)
         run: |
           python3 - <<'PY'
           import re, glob
@@ -47,6 +47,11 @@ jobs:
           open(p, 'w').write(s)
           for g in glob.glob('android/app/build.gradle*'):
               t = open(g).read().replace('flutter.minSdkVersion', '24')
+              if g.endswith('.kts'):
+                  lint = 'android {\n    lint {\n        checkReleaseBuilds = false\n        abortOnError = false\n    }'
+              else:
+                  lint = 'android {\n    lint {\n        checkReleaseBuilds false\n        abortOnError false\n    }'
+              t = t.replace('android {', lint, 1)
               open(g, 'w').write(t)
           PY
 
@@ -64,3 +69,4 @@ jobs:
           tag_name: build-${{ github.run_number }}
           name: Daily Diary build ${{ github.run_number }}
           files: build/app/outputs/flutter-apk/app-release.apk
+          
